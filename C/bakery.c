@@ -6,7 +6,7 @@
 #include <unistd.h>
 #include <string.h>
 #include <time.h>
-
+// ############## LLM Generated Code Begins ##############
 #define MAX_CUSTOMERS 100
 #define MAX_SOFA 4
 #define MAX_CHEFS 4
@@ -323,3 +323,5 @@ int main() {
     
     return 0;
 }
+
+// ############## LLM Generated Code ends ##############

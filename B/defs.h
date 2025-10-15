@@ -10,7 +10,7 @@
 #include <netinet/udp.h>
 #include <netinet/if_ether.h>
 #include <arpa/inet.h>
-
+//############## LLM Generated Code Begins ##############
 // --- Global Variables & Constants ---
 char* dev_name = NULL;
 pcap_t *handle = NULL;
@@ -40,3 +40,5 @@ void print_mac_address(const u_int8_t *addr) { for (int i = 0; i < ETH_ALEN; i++
 void print_port_service(u_int16_t port) { switch(port){ case 80:printf("%d(HTTP)",port);break; case 443:printf("%d(HTTPS)",port);break; case 53:printf("%d(DNS)",port);break; case 21:printf("%d(FTP)",port);break; case 22:printf("%d(SSH)",port);break; default:printf("%d",port);break; } }
 void print_hex_bytes(const u_char* data, int len) { for (int i = 0; i < len; i++) printf("%02X ", data[i]); }
 void print_tcp_flags_decoded(u_int8_t flags) { printf("["); if(flags&TH_SYN)printf("SYN "); if(flags&TH_FIN)printf("FIN "); if(flags&TH_RST)printf("RST "); if(flags&TH_PUSH)printf("PSH "); if(flags&TH_ACK)printf("ACK "); if(flags&TH_URG)printf("URG "); printf("\b]"); }
+
+// ############## LLM Generated Code ends ##############

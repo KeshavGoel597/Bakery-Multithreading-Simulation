@@ -1,6 +1,6 @@
 #include "defs.h"
 
-
+// ############## LLM Generated Code Begins ##############
 // --- Summary Parsers (For Live Sniffing - Phase 2 Spec) ---
 void print_payload_summary(const u_char *payload, int len, u_int16_t dport) {
     if (len <= 0) return;
@@ -464,3 +464,5 @@ int main(int argc, char *argv[]) {
     free(dev_name);
     return 0;
 }
+
+// ############## LLM Generated Code ends ##############
