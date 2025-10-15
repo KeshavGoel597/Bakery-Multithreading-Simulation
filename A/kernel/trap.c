@@ -51,7 +51,9 @@ usertrap(void)
   // save user program counter.
   p->trapframe->epc = r_sepc();
   
-  if(r_scause() == 8){
+  uint64 scause = r_scause();
+  
+  if(scause == 8){
     // system call
 
     if(killed(p))
@@ -68,11 +70,17 @@ usertrap(void)
     syscall();
   } else if((which_dev = devintr()) != 0){
     // ok
-  } else if((r_scause() == 15 || r_scause() == 13) &&
-            vmfault(p->pagetable, r_stval(), (r_scause() == 13)? 1 : 0) != 0) {
-    // page fault on lazily-allocated page
+  } else if(scause == 12 || scause == 13 || scause == 15) {
+    // Page fault: 12 = instruction, 13 = load, 15 = store
+    uint64 va = r_stval();
+    int is_write = (scause == 15) ? 1 : 0;
+    
+    if(handle_page_fault(va, is_write) != 0) {
+      // Invalid access - kill process
+      setkilled(p);
+    }
   } else {
-    printf("usertrap(): unexpected scause 0x%lx pid=%d\n", r_scause(), p->pid);
+    printf("usertrap(): unexpected scause 0x%lx pid=%d\n", scause, p->pid);
     printf("            sepc=0x%lx stval=0x%lx\n", r_sepc(), r_stval());
     setkilled(p);
   }

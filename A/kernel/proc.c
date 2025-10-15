@@ -3,8 +3,11 @@
 #include "memlayout.h"
 #include "riscv.h"
 #include "spinlock.h"
+#include "sleeplock.h"
 #include "proc.h"
 #include "defs.h"
+#include "fs.h"
+#include "file.h"
 
 struct cpu cpus[NCPU];
 
@@ -140,6 +143,32 @@ found:
     return 0;
   }
 
+  // Initialize demand paging fields
+  p->sz = 0;
+  p->exec_inode = 0;
+  p->text_start = 0;
+  p->text_end = 0;
+  p->data_start = 0;
+  p->data_end = 0;
+  p->heap_start = 0;
+  p->stack_top = 0;
+  p->text_offset = 0;
+  p->text_filesz = 0;
+  p->data_offset = 0;
+  p->data_filesz = 0;
+  p->next_seq = 0;
+  p->num_resident = 0;
+  p->num_swapped = 0;
+  p->swap_file = 0;
+  memset(p->swap_bitmap, 0, sizeof(p->swap_bitmap));
+  for(int i = 0; i < MAX_RESIDENT_PAGES; i++) {
+    p->resident_pages[i].va = (uint64)-1;  // Use -1 as empty marker (va=0 is valid text address!)
+    p->resident_pages[i].seq = 0;
+    p->resident_pages[i].is_dirty = 0;
+    p->resident_pages[i].swap_slot = -1;
+    p->resident_pages[i].in_swap = 0;
+  }
+
   // Set up new context to start executing at forkret,
   // which returns to user space.
   memset(&p->context, 0, sizeof(p->context));
@@ -161,6 +190,12 @@ freeproc(struct proc *p)
   if(p->pagetable)
     proc_freepagetable(p->pagetable, p->sz);
   p->pagetable = 0;
+  
+  // Note: exec_inode and swap_file are cleaned up in kexit() before becoming zombie
+  // They should already be NULL here
+  p->exec_inode = 0;
+  p->swap_file = 0;
+  
   p->sz = 0;
   p->pid = 0;
   p->parent = 0;
@@ -273,6 +308,32 @@ kfork(void)
   }
   np->sz = p->sz;
 
+  // Copy exec metadata for lazy loading
+  if(p->exec_inode) {
+    np->exec_inode = idup(p->exec_inode);
+    np->text_start = p->text_start;
+    np->text_end = p->text_end;
+    np->text_offset = p->text_offset;
+    np->text_filesz = p->text_filesz;
+    np->data_start = p->data_start;
+    np->data_end = p->data_end;
+    np->data_offset = p->data_offset;
+    np->data_filesz = p->data_filesz;
+    np->heap_start = p->heap_start;
+    np->stack_top = p->stack_top;
+  }
+
+  // Copy resident pages metadata
+  np->num_resident = p->num_resident;
+  np->num_swapped = p->num_swapped;
+  np->next_seq = p->next_seq;
+  for(int i = 0; i < MAX_RESIDENT_PAGES; i++) {
+    np->resident_pages[i] = p->resident_pages[i];
+  }
+
+  // Child gets its own swap file (will be created on exec)
+  np->swap_file = 0;
+
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
 
@@ -341,6 +402,31 @@ kexit(int status)
   iput(p->cwd);
   end_op();
   p->cwd = 0;
+  
+  // Clean up swap file and exec inode (must be done BEFORE becoming zombie)
+  if(p->swap_file) {
+    // Count freed slots for logging
+    int freed_slots = 0;
+    for(int i = 0; i < MAX_SWAP_SLOTS; i++) {
+      if(p->swap_bitmap[i / 8] & (1 << (i % 8))) {
+        freed_slots++;
+      }
+    }
+    
+    printf("[pid %d] SWAPCLEANUP freed_slots=%d\n", p->pid, freed_slots);
+    
+    // Close the swap file
+    fileclose(p->swap_file);
+    p->swap_file = 0;
+  }
+  
+  // Release executable inode if held  
+  if(p->exec_inode) {
+    begin_op();
+    iput(p->exec_inode);
+    end_op();
+    p->exec_inode = 0;
+  }
 
   acquire(&wait_lock);
 

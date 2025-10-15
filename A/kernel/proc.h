@@ -81,6 +81,18 @@ struct trapframe {
 
 enum procstate { UNUSED, USED, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
 
+#define MAX_RESIDENT_PAGES 512
+#define MAX_SWAP_SLOTS 1024
+
+// Per-page metadata for demand paging
+struct page_info {
+  uint64 va;           // Virtual address (page-aligned)
+  int seq;             // FIFO sequence number
+  int is_dirty;        // Dirty bit (1 if written to)
+  int swap_slot;       // Swap slot number if swapped out (-1 if not)
+  int in_swap;         // 1 if page is currently in swap, 0 otherwise
+};
+
 // Per-process state
 struct proc {
   struct spinlock lock;
@@ -104,4 +116,29 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+
+  // Demand paging fields
+  struct inode *exec_inode;    // Executable file inode for on-demand loading
+  uint64 text_start;           // Start of text segment
+  uint64 text_end;             // End of text segment
+  uint64 data_start;           // Start of data segment
+  uint64 data_end;             // End of data segment
+  uint64 heap_start;           // Start of heap
+  uint64 stack_top;            // Top of stack (initial)
+  
+  // Segment file offsets for loading from executable
+  uint64 text_offset;          // File offset for text segment
+  uint64 text_filesz;          // File size of text segment
+  uint64 data_offset;          // File offset for data segment
+  uint64 data_filesz;          // File size of data segment
+  
+  // FIFO and resident page tracking
+  int next_seq;                // Next FIFO sequence number to assign
+  struct page_info resident_pages[MAX_RESIDENT_PAGES]; // Resident pages
+  int num_resident;            // Number of resident pages
+  
+  // Swap management
+  struct file *swap_file;      // Per-process swap file
+  char swap_bitmap[MAX_SWAP_SLOTS / 8]; // Bitmap for swap slot allocation
+  int num_swapped;             // Number of pages in swap
 };

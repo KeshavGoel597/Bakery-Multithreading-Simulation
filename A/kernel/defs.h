@@ -54,6 +54,7 @@ void            stati(struct inode*, struct stat*);
 int             writei(struct inode*, int, uint64, uint, uint);
 void            itrunc(struct inode*);
 void            ireclaim(int);
+struct inode*   create(char*, short, short, short);
 
 // kalloc.c
 void*           kalloc(void);
@@ -168,7 +169,16 @@ int             copyout(pagetable_t, uint64, char *, uint64);
 int             copyin(pagetable_t, char *, uint64, uint64);
 int             copyinstr(pagetable_t, char *, uint64, uint64);
 int             ismapped(pagetable_t, uint64);
-uint64          vmfault(pagetable_t, uint64, int);
+int             handle_page_fault(uint64, int);
+int             add_resident_page(struct proc*, uint64, int);
+int             is_valid_access(struct proc*, uint64);
+int             load_page_from_exec(struct proc*, uint64);
+void            mark_page_dirty(struct proc*, uint64);
+int             alloc_swap_slot(struct proc*);
+void            free_swap_slot(struct proc*, int);
+int             write_to_swap(struct proc*, uint64, int);
+int             read_from_swap(struct proc*, uint64, int);
+int             evict_page(struct proc*);
 
 // plic.c
 void            plicinit(void);

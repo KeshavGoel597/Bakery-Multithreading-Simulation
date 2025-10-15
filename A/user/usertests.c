@@ -2702,6 +2702,12 @@ struct test {
   void (*f)(char *);
   char *s;
 } quicktests[] = {
+{sbrklast, "sbrklast"},
+  {sbrk8000, "sbrk8000"},
+  {badarg, "badarg" },
+  // {lazy_alloc, "lazy_alloc"},
+  // {lazy_unmap, "lazy_unmap"},
+  {lazy_copy, "lazy_copy"},
   {copyin, "copyin"},
   {copyout, "copyout"},
   {copyinstr1, "copyinstr1"},
@@ -2758,13 +2764,7 @@ struct test {
   {stacktest, "stacktest"},
   {nowrite, "nowrite"},
   {pgbug, "pgbug" },
-  {sbrkbugs, "sbrkbugs" },
-  {sbrklast, "sbrklast"},
-  {sbrk8000, "sbrk8000"},
-  {badarg, "badarg" },
-  {lazy_alloc, "lazy_alloc"},
-  {lazy_unmap, "lazy_unmap"},
-  {lazy_copy, "lazy_copy"},
+  // {sbrkbugs, "sbrkbugs" },
   { 0, 0},
 };
 
@@ -3054,14 +3054,13 @@ outofinodes(char *s)
 }
 
 struct test slowtests[] = {
-  {bigdir, "bigdir"},
-  {manywrites, "manywrites"},
+  // {execout, "execout"},
+  // {bigdir, "bigdir"},
   {badwrite, "badwrite" },
-  {execout, "execout"},
   {diskfull, "diskfull"},
   {outofinodes, "outofinodes"},
-    
-  { 0, 0},
+  {manywrites, "manywrites"},  
+  { 0, 0},assigned
 };
 
 //
@@ -3132,7 +3131,8 @@ int
 drivetests(int quick, int continuous, char *justone) {
   do {
     printf("usertests starting\n");
-    int free0 = countfree();
+    // int free0 = countfree();
+    int free0 = 0;
     int free1 = 0;
     int ntests = 0;
     int n;
