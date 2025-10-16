@@ -3060,7 +3060,7 @@ struct test slowtests[] = {
   {diskfull, "diskfull"},
   {outofinodes, "outofinodes"},
   {manywrites, "manywrites"},  
-  { 0, 0},assigned
+  { 0, 0},
 };
 
 //
