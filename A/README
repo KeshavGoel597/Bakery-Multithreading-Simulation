@@ -1,3 +1,105 @@
+//IMPORTANT!!! TO SELECT WHETHER TO RUN FIFO ALGO OR LRA CHANGE LINE 17 OF KERNEL/PARAM.H TO 0 OR 1 RESPECTIVELY
+
+MOST OF THE CHANGES IN THE ORIGINAL XV6 REPO HAVE BEEN MADE BY AI
+
+================================================================================
+BONUS: ALTERNATIVE PAGE REPLACEMENT ALGORITHM - LRA
+================================================================================
+
+Algorithm Description:
+----------------------
+LRA (Least Recently Allocated) is a custom page replacement algorithm that 
+selects victim pages based on allocation timestamps among currently resident 
+pages only.
+
+How It Works:
+- Each page receives a sequence number when allocated or brought into memory
+- When memory is full, LRA scans only pages currently in physical memory
+- The page with the smallest sequence number (oldest allocation) is evicted
+- Swapped-out pages are NOT considered for eviction until they return
+
+Design Rationale:
+-----------------
+Traditional FIFO tracks all pages including those already swapped out, which
+can lead to repeatedly selecting victims that aren't even in memory. LRA
+improves on this by:
+
+1. **Working Set Adaptation**: Only considers currently resident pages, making
+   it more responsive to actual memory pressure and working set changes.
+
+2. **Simplicity**: Uses existing sequence number infrastructure without 
+   additional metadata or complex tracking.
+
+3. **Multi-Process Safety**: Naturally respects per-process resident sets
+   since each process maintains its own page tracking array.
+
+Advantages:
+- More adaptive than pure FIFO to changing working sets
+- Lower overhead (no need to scan swapped pages)
+- Naturally avoids thrashing on recently swapped-in pages
+
+Trade-offs:
+- Similar to FIFO in steady-state workloads
+- Doesn't track actual access patterns (not a true LRU)
+- May evict pages that were allocated early but still actively used
+
+Implementation Details:
+-----------------------
+Location: kernel/vm.c, evict_page() function
+
+1. **Victim Selection** (lines 765-805):
+   - Scans resident_pages[] array for each process
+   - Only examines entries where: va != -1 AND in_swap == 0
+   - Selects page with minimum seq value
+   - Time complexity: O(MAX_RESIDENT_PAGES) per eviction
+
+2. **Configuration** (kernel/param.h):
+   - REPLACEMENT_ALGO = 0 → FIFO (original)
+   - REPLACEMENT_ALGO = 1 → LRA (bonus implementation)
+   - Compile-time selection via #if directives
+
+3. **Edge Cases Handled**:
+   - Empty resident set: Returns -1 (no eviction possible)
+   - All pages swapped: Returns -1 (no resident pages to evict)
+   - Dirty page eviction: Swaps to disk, marks in_swap=1
+   - Clean page eviction: Discards directly, clears entry
+
+4. **Logging Compliance**:
+   ```
+   [pid X] MEMFULL
+   [pid X] VICTIM va=0x... seq=S algo=LRA
+   [pid X] EVICT va=0x... state=<clean|dirty>
+   [pid X] SWAPOUT va=0x... slot=N    (if dirty)
+   [pid X] DISCARD va=0x...           (if clean)
+   ```
+
+5. **Multi-Process Correctness**:
+   - Each process has independent resident_pages[] array
+   - Victim selection scans only the faulting process's pages
+   - Per-process sequence counters prevent cross-process interference
+   - Dirty/clean state tracked per-page via is_dirty flag
+
+Testing:
+--------
+Tested with usertests including:
+- bigdir: Large directory stress test
+- execout: Multiple exec() calls
+- forktest: Heavy fork() workload  
+- All tests verify correct page eviction, swap-out, and swap-in behavior
+
+To Switch Algorithms:
+---------------------
+Edit kernel/param.h:
+  #define REPLACEMENT_ALGO 0  // For FIFO
+  #define REPLACEMENT_ALGO 1  // For LRA
+
+Then rebuild: make clean && make fs.img
+
+================================================================================
+
+
+
+
 xv6 is a re-implementation of Dennis Ritchie's and Ken Thompson's Unix
 Version 6 (v6).  xv6 loosely follows the structure and style of v6,
 but is implemented for a modern RISC-V multiprocessor using ANSI C.

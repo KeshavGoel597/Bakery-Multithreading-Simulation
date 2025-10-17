@@ -154,8 +154,20 @@ kexec(char *path, char **argv)
   // Allocate and map the initial stack pages for argv
   // We need to actually allocate these pages since we're writing to them immediately
   char *stack_mem = kalloc();
-  if(stack_mem == 0)
-    goto bad;
+  if(stack_mem == 0) {
+    // Memory full - try to evict pages from old process to make room
+    // We still have the old pagetable, so eviction will work on old pages
+    // Try evicting multiple pages to ensure we have enough free memory
+    for(int i = 0; i < 3 && stack_mem == 0; i++) {
+      if(evict_page(p) == 0) {
+        stack_mem = kalloc();
+      } else {
+        break; // Can't evict any more pages
+      }
+    }
+    if(stack_mem == 0)
+      goto bad;
+  }
   memset(stack_mem, 0, PGSIZE);
   
   // Map the top stack page (where we'll put argv) - initially read-only for dirty tracking

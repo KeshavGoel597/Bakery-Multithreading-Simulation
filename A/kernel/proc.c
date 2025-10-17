@@ -1,3 +1,6 @@
+//IMPORTANT!!! TO SELECT WHETHER TO RUN FIFO ALGO OR LRA CHANGE LINE 19 OF KERNEL/PARAM.H TO 0 OR 1 RESPECTIVELY
+
+
 #include "types.h"
 #include "param.h"
 #include "memlayout.h"
@@ -280,7 +283,12 @@ growproc(int n)
       return -1;
     }
   } else if(n < 0){
-    sz = uvmdealloc(p->pagetable, sz, sz + n);
+    uint64 newsz = sz + n;
+    // sbrk only manages heap; don't allow shrinking below heap_start
+    // This prevents unmapping text/data pages
+    if(newsz < p->heap_start)
+      newsz = p->heap_start;
+    sz = uvmdealloc(p->pagetable, sz, newsz);
   }
   p->sz = sz;
   return 0;

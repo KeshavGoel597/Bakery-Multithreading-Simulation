@@ -1,3 +1,5 @@
+//IMPORTANT!!! TO SELECT WHETHER TO RUN FIFO ALGO OR LRA CHANGE LINE 19 OF KERNEL/PARAM.H TO 0 OR 1 RESPECTIVELY
+
 #define NPROC        64  // maximum number of processes
 #define NCPU          8  // maximum number of CPUs
 #define NOFILE       16  // open files per process
@@ -12,4 +14,7 @@
 #define FSSIZE       2000  // size of file system in blocks
 #define MAXPATH      128   // maximum file path name
 #define USERSTACK    1     // user stack pages
+
+// Page replacement algorithm: 0=FIFO, 1=LRA (Least Recently Allocated)
+#define REPLACEMENT_ALGO 0
 

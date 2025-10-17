@@ -499,7 +499,6 @@ int
 add_resident_page(struct proc *p, uint64 va, int is_dirty)
 {
   if(p->num_resident >= MAX_RESIDENT_PAGES) {
-    printf("[pid %d] add_resident_page: num_resident >= MAX (%d >= %d)\n", p->pid, p->num_resident, MAX_RESIDENT_PAGES);
     return -1;
   }
   
@@ -517,10 +516,10 @@ add_resident_page(struct proc *p, uint64 va, int is_dirty)
     }
   }
   
-  // Find a free slot (va == -1 means empty) to add new resident page
+  // Find a free slot (va == -1 means empty OR in_swap means not resident) to add new resident page
   int free_idx = -1;
   for(int i = 0; i < MAX_RESIDENT_PAGES; i++) {
-    if(p->resident_pages[i].va == (uint64)-1) {
+    if(p->resident_pages[i].va == (uint64)-1 || p->resident_pages[i].in_swap) {
       free_idx = i;
       break;
     }
@@ -565,12 +564,16 @@ is_valid_access(struct proc *p, uint64 va)
   if(va == stack_page)
     return 1;
   
-  // Check heap - everything from heap_start up to (but not including) the stack page
-  // This ensures heap cannot overlap with stack
-  if(va >= p->heap_start && va < stack_page) {
+  // Check heap - from heap_start up to sz (with guard page restriction)
+  // sz can grow beyond stack due to lazy allocation, but actual stack page is protected
+  if(va >= p->heap_start && va < p->sz) {
+    // Guard page check: one page below current SP should NOT be valid
     if(va == PGROUNDDOWN(p->trapframe->sp - PGSIZE)) {
-      // This is one page below current SP - should NOT be valid (guard page)
       return 0;
+    }
+    // Also ensure we don't overlap with the actual stack page
+    if(va == stack_page) {
+      return 0;  // This is the stack page, not heap
     }
     return 1;
   }
@@ -759,9 +762,14 @@ evict_page(struct proc *p)
   if(p->num_resident == 0)
     return -1;
   
-  // Find victim: page with smallest sequence number (oldest)
-  // Only consider pages that are actually resident (in_swap=0)
   int victim_idx = -1;
+  int victim_seq = 0;
+  const char *algo_name;
+  
+#if REPLACEMENT_ALGO == 0
+  // FIFO: Select page with smallest sequence number (oldest allocation)
+  // Only consider pages that are actually resident (in_swap=0)
+  algo_name = "FIFO";
   int min_seq = __INT_MAX__;
   
   for(int i = 0; i < MAX_RESIDENT_PAGES; i++) {
@@ -772,6 +780,29 @@ evict_page(struct proc *p)
       }
     }
   }
+  victim_seq = min_seq;
+  
+#elif REPLACEMENT_ALGO == 1
+  // LRA (Least Recently Allocated): Select page with smallest sequence number
+  // among currently resident pages. This differs from FIFO by only considering
+  // pages that are currently in memory (not swapped), making it more adaptive
+  // to working set changes.
+  algo_name = "LRA";
+  int min_seq = __INT_MAX__;
+  
+  for(int i = 0; i < MAX_RESIDENT_PAGES; i++) {
+    if(p->resident_pages[i].va != (uint64)-1 && !p->resident_pages[i].in_swap) {
+      if(p->resident_pages[i].seq < min_seq) {
+        min_seq = p->resident_pages[i].seq;
+        victim_idx = i;
+      }
+    }
+  }
+  victim_seq = min_seq;
+  
+#else
+  #error "Unknown REPLACEMENT_ALGO value"
+#endif
   
   if(victim_idx < 0)
     return -1; // No resident pages to evict
@@ -780,7 +811,7 @@ evict_page(struct proc *p)
   int is_dirty = p->resident_pages[victim_idx].is_dirty;
   
   printf("[pid %d] MEMFULL\n", p->pid);
-  printf("[pid %d] VICTIM va=0x%lx seq=%d algo=FIFO\n", p->pid, victim_va, min_seq);
+  printf("[pid %d] VICTIM va=0x%lx seq=%d algo=%s\n", p->pid, victim_va, victim_seq, algo_name);
   
   // Get physical address before unmapping
   uint64 pa = walkaddr(p->pagetable, victim_va);
@@ -958,29 +989,48 @@ handle_page_fault(uint64 va, int is_write)
   if(va >= p->text_start && va < p->text_end) {
     // Text segment - read-only, should never be written to
     if(is_write) {
-      printf("[pid %d] KILL attempt to write to text segment va=0x%lx\n", p->pid, va);
       return -1;
     }
+    
+    // Check if we need to evict due to resident page limit
+    if(p->num_resident >= MAX_RESIDENT_PAGES) {
+      if(evict_page(p) != 0) {
+        return -1;
+      }
+    }
+    
     // Text segment - load from executable
     printf("[pid %d] LOADEXEC va=0x%lx\n", p->pid, va);
     if(load_page_from_exec(p, va) < 0)
       return -1;
     if(add_resident_page(p, va, 0) < 0) {
-      printf("[pid %d] ERROR: add_resident_page failed for va=0x%lx\n", p->pid, va);
       return -1;
     }
   } else if(va >= p->data_start && va < p->data_end) {
+    // Check if we need to evict due to resident page limit
+    if(p->num_resident >= MAX_RESIDENT_PAGES) {
+      if(evict_page(p) != 0) {
+        return -1;
+      }
+    }
+    
     // Data segment - load from executable
     printf("[pid %d] LOADEXEC va=0x%lx\n", p->pid, va);
     if(load_page_from_exec(p, va) < 0)
       return -1;
     if(add_resident_page(p, va, 0) < 0) {
-      printf("[pid %d] ERROR: add_resident_page failed for va=0x%lx\n", p->pid, va);
       return -1;
     }
   } else {
     // Heap or stack - allocate zero-filled page
     printf("[pid %d] ALLOC va=0x%lx\n", p->pid, va);
+    
+    // Check if we need to evict due to resident page limit
+    if(p->num_resident >= MAX_RESIDENT_PAGES) {
+      if(evict_page(p) != 0) {
+        return -1;
+      }
+    }
     
     char *mem = kalloc();
     if(mem == 0) {

@@ -48,18 +48,21 @@ sys_sbrk(void)
   argint(1, &t);
   addr = myproc()->sz;
 
-  if(t == SBRK_EAGER || n < 0) {
+  // ALWAYS use lazy allocation for growing heap (n > 0)
+  // Only use eager allocation for shrinking (n < 0)
+  if(n < 0) {
+    // Shrinking: use growproc to deallocate
     if(growproc(n) < 0) {
       return -1;
     }
-  } else {
-    // Lazily allocate memory for this process: increase its memory
-    // size but don't allocate memory. If the processes uses the
-    // memory, vmfault() will allocate it.
+  } else if(n > 0) {
+    // Growing: LAZY allocation - just increase sz, don't allocate pages
+    // Pages will be allocated on-demand via page fault handler
     if(addr + n < addr)
       return -1;
     myproc()->sz += n;
   }
+  // If n == 0, just return current addr (no change)
   return addr;
 }
 
